@@ -1,5 +1,7 @@
 #!/usr/bin/osascript -l JavaScript
 
+// console.log("starting")
+
 // Helpers
 function envVar(varName) {
   return $.NSProcessInfo
@@ -13,23 +15,42 @@ const ignoredFolders = envVar("ignored_folders").split("\n")
 
 const sfItems = Application("Notes").folders().flatMap(folderReference => {
   const folderName = folderReference.name()
+  // console.log("Looking at folder " + folderName)
 
   if (ignoredFolders.find(ignoredFolder => ignoredFolder === folderName)) return []
 
   return folderReference.notes().map(noteReference => {
-    const note = noteReference.properties()
+    // console.log("  note: " + noteReference.name())
+
+    // Fetching all of the properties sometimes fails (like when one has a corrupt image), So for
+    // those, let's still add the note, just not the entirety of it's content. const note =
+    note_id = noteReference.id
+    name = noteReference.name()
+    content = ""
+    passwordProtected = false
+    try {
+      note = noteReference.properties()
+      passwordProtected = note.passwordProtected
+      content = note.plaintext
+    } catch {
+      console.log("Note " + name + " has corrupt content, skipping")
+      content = ""
+    }
 
     return {
-      uid: note.id,
-      title: note.passwordProtected ? "🔒" + note.name : note.name,
+      uid: note_id,
+      title: passwordProtected ? "🔒" + name : name,
       subtitle: folderName,
-      arg: note.id,
-      match: folderName + " " + note.name + " " + note.plaintext
+      arg: note_id,
+      match: folderName + " " + name + " " + content
     }
   })
 })
+
+// console.log("done, now output")
 
 // Output JSON
 sfItems.length > 0 ?
   JSON.stringify({ cache: { seconds: 300, loosereload: true }, items: sfItems }) :
   JSON.stringify({ items: [{ title: "No Notes Found", subtitle: "Ensure you have not ignored all folders in the configuration", valid: false }] })
+
